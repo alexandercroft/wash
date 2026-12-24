@@ -1,0 +1,5 @@
+flask
+pywebview==6.2.1
+pyobjc-core
+pyobjc-framework-Cocoa
+pillow==12.2.0

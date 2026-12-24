@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WASH</title>
+<style>
+  :root{--bg:#dededa;--panel:#ecece8;--panel-2:#f4f4f1;--ink:#0c0c0d;--muted:#8b8b85;--muted-2:#a7a7a1;
+    --line:#c7c7c1;--red:#e61919;--ok:#15803d;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--tech:'Chakra Petch',-apple-system,sans-serif}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:var(--mono);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;
+    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:52px 52px;opacity:.22}
+  .wrap{position:relative;max-width:760px;margin:0 auto;padding:26px 28px 60px}
+  .topbar{display:flex;gap:16px;align-items:center;font-size:10px;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:9px}
+  .topbar b{color:var(--ink)}
+  .langs{margin-left:auto;display:flex;gap:10px} .langs a{cursor:pointer} .langs a.on{color:var(--ink);font-weight:700}
+  .credit{margin-top:34px;font-size:10px;color:var(--muted);text-align:center} .credit a{color:inherit}
+  .blink{width:7px;height:7px;background:var(--red);display:inline-block;animation:bl 1.3s steps(1) infinite}
+  @keyframes bl{50%{opacity:.15}}
+  .brand{margin:26px 0 22px}
+  .brand .name{font-family:var(--tech);font-size:34px;font-weight:700;letter-spacing:.04em}
+  .brand .name .dot{color:var(--red)}
+  .brand .desc{font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+  .lbl{position:relative;border:1.5px solid var(--ink);background:var(--panel);margin-bottom:18px}
+  .lbl>.cap{position:absolute;top:-9px;left:16px;background:var(--bg);font-size:10px;letter-spacing:.2em;padding:0 8px;text-transform:uppercase}
+  .drop{padding:38px 20px;text-align:center;cursor:pointer;transition:background .2s}
+  .drop.over{background:var(--panel-2);outline:2px dashed var(--red);outline-offset:-8px}
+  .drop .big{font-family:var(--tech);font-size:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .drop .sm{font-size:11px;color:var(--muted);margin-top:8px}
+  .picked{font-size:11px;margin-top:10px;color:var(--ink)}
+  .tabs{display:flex;border-bottom:1.5px solid var(--ink)}
+  .tabs button{flex:1;border:0;background:transparent;padding:12px;font-family:var(--tech);font-weight:600;
+    font-size:13px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
+  .tabs button.on{background:var(--ink);color:var(--bg)}
+  .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  .lv{padding:14px 14px 16px;border-right:1px solid var(--line);cursor:pointer;transition:background .2s}
+  .lv:last-child{border-right:0}
+  .lv.on{background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--red)}
+  .lv .n{font-family:var(--tech);font-weight:700;font-size:15px;letter-spacing:.08em}
+  .lv .n span{color:var(--red)}
+  .lv .d{font-size:10.5px;line-height:1.5;color:var(--muted);margin-top:6px}
+  .opts{display:flex;gap:22px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);font-size:11px;flex-wrap:wrap}
+  .opts input[type=number]{width:56px;font-family:var(--mono);font-size:12px;padding:4px 6px;border:1px solid var(--ink);background:var(--panel-2)}
+  .opts .off{opacity:.35;pointer-events:none}
+  .go{width:100%;border:0;background:var(--ink);color:var(--bg);font-family:var(--tech);font-weight:700;font-size:15px;
+    letter-spacing:.16em;text-transform:uppercase;padding:16px;cursor:pointer;transition:background .25s}
+  .go:hover{background:var(--red)} .go:disabled{opacity:.4;cursor:not-allowed;background:var(--ink)}
+  .note{font-size:10.5px;line-height:1.55;color:var(--muted);margin:10px 2px 26px}
+  .qhead{display:flex;justify-content:space-between;font-family:var(--tech);font-size:12px;letter-spacing:.22em;
+    text-transform:uppercase;margin-bottom:10px}
+  .qhead a{color:var(--muted);cursor:pointer;font-family:var(--mono);font-size:10px;letter-spacing:.16em}
+  .job{border:1.5px solid var(--ink);background:var(--panel);margin-bottom:10px;padding:12px 14px}
+  .job .t{display:flex;gap:10px;align-items:center}
+  .job .tag{font-size:9px;letter-spacing:.12em;background:var(--ink);color:var(--bg);padding:3px 7px;text-transform:uppercase}
+  .job .nm{font-family:var(--tech);font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+  .job .st{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .job .st.err{color:var(--red)}
+  .bar{height:6px;margin-top:10px;background:repeating-linear-gradient(135deg,var(--ink) 0 6px,transparent 6px 12px);
+    background-size:17px 17px;animation:mv 1s linear infinite;opacity:.6}
+  @keyframes mv{to{background-position:17px 0}}
+  .res{margin-top:9px;font-size:11px;line-height:1.7}
+  .res .row{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .ok{color:var(--ok);font-weight:700} .bad{color:var(--red);font-weight:700}
+  .res a{color:var(--ink);text-decoration:underline;cursor:pointer}
+  .left{color:var(--muted);font-size:10px;padding-left:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><span class="blink"></span><b>WASH.</b><span>local</span><span>// metadata · c2pa</span><span class="langs"><a data-lang="en">EN</a><a data-lang="ru">RU</a></span></div>
+  <div class="brand">
+    <div class="name">WASH<span class="dot">.</span></div>
+    <div class="desc" data-t="desc"></div>
+  </div>
+
+  <div class="lbl">
+    <span class="cap" data-t="files"></span>
+    <div class="drop" id="drop">
+      <div class="big" data-t="drop"></div>
+      <div class="sm" data-t="dropsm"></div>
+      <div class="picked" id="picked"></div>
+    </div>
+    <input type="file" id="file" multiple hidden accept=".mp4,.mov,.m4v,.jpg,.jpeg,.png,.webp,.heic,.heif">
+  </div>
+
+  <div class="lbl">
+    <span class="cap" data-t="mode"></span>
+    <div class="tabs">
+      <button class="on" data-mode="clean" data-t="clean"></button>
+      <button data-mode="check" data-t="check"></button>
+    </div>
+    <div id="cleanOpts">
+      <div class="levels">
+        <div class="lv on" data-lv="1"><div class="n"><span>1</span> · <b data-t="n1"></b></div>
+          <div class="d" data-t="d1"></div></div>
+        <div class="lv" data-lv="2"><div class="n"><span>2</span> · <b data-t="n2"></b></div>
+          <div class="d" data-t="d2"></div></div>
+        <div class="lv" data-lv="3"><div class="n"><span>3</span> · <b data-t="n3"></b></div>
+          <div class="d" data-t="d3"></div></div>
+      </div>
+      <div class="opts">
+        <label id="copiesBox" class="off"><span data-t="copies"></span> <input type="number" id="copies" min="1" max="20" value="1"></label>
+        <label id="mirrorBox" class="off"><input type="checkbox" id="mirror"> <span data-t="mirror"></span></label>
+      </div>
+    </div>
+  </div>
+
+  <button class="go" id="go" disabled></button>
+  <div class="note"><span data-t="saved"></span> <b>{{ output_dir }}</b>. <span data-t="note"></span></div>
+
+  <div class="qhead"><span data-t="queue"></span><a id="openOut" data-t="open"></a></div>
+  <div id="jobs"></div>
+  <div class="credit"><a href="https://github.com/alexandercroft/wash" target="_blank" rel="noopener">WASH</a> · Alexander Croft</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const T = {
+ "en": {
+  "desc": "removes metadata and C2PA · makes edited copies of videos and pictures",
+  "files": "[ files ]",
+  "drop": "Drop files here",
+  "dropsm": "or click · mp4 mov m4v · jpg png webp heic",
+  "mode": "[ mode ]",
+  "clean": "Clean",
+  "check": "Check only",
+  "n1": "METADATA",
+  "d1": "C2PA, EXIF, XMP, IPTC, software and date tags. Pictures and video are not re-encoded.",
+  "n2": "LIGHT",
+  "d2": "+ crop 1–3%, colour, speed ±1–2%, noise. Hard to notice by eye.",
+  "n3": "STRONG",
+  "d3": "+ zoom 3–6%, rotation ±0.6°, audio pitch, optional mirror.",
+  "copies": "Copies per file",
+  "mirror": "Mirror (text in the frame flips too)",
+  "saved": "Results go to",
+  "note": "Every file is checked after processing with c2patool and exiftool. Colour profile and photo orientation stay. Invisible watermarks inside pixels, such as SynthID, are not metadata and are not removed.",
+  "queue": "Queue",
+  "open": "open folder",
+  "go": "Wash",
+  "gocheck": "Check",
+  "loading": "Loading…",
+  "tagcheck": "check",
+  "lv": "lv.",
+  "queued": "queued",
+  "working": "working",
+  "done": "done",
+  "error": "error",
+  "yes": "FOUND",
+  "no": "none",
+  "tags": "tags",
+  "was": "found",
+  "wasnt": "none",
+  "stays": "STILL THERE",
+  "left": "tag left",
+  "failed": "Could not add the files"
+ },
+ "ru": {
+  "desc": "очистка метаданных и C2PA · копии видео и картинок с правками",
+  "files": "[ файлы ]",
+  "drop": "Перетащи файлы сюда",
+  "dropsm": "или кликни · mp4 mov m4v · jpg png webp heic",
+  "mode": "[ режим ]",
+  "clean": "Очистить",
+  "check": "Только проверить",
+  "n1": "МЕТАДАННЫЕ",
+  "d1": "C2PA, EXIF, XMP, IPTC, теги программ и дат. Картинка и видео не пересжимаются.",
+  "n2": "ЛЁГКАЯ",
+  "d2": "+ сдвиг кадра 1–3 %, цвет, скорость ±1–2 %, шум. На глаз почти не видно.",
+  "n3": "СИЛЬНАЯ",
+  "d3": "+ масштаб 3–6 %, поворот ±0,6°, тон звука, зеркало по желанию.",
+  "copies": "Копий из файла",
+  "mirror": "Зеркало (текст в кадре развернётся)",
+  "saved": "Готовое:",
+  "note": "Каждый файл проверяется после обработки (c2patool и exiftool). Цветовой профиль и поворот фото остаются. Невидимые знаки в пикселях, например SynthID, это не метаданные: они не удаляются.",
+  "queue": "Очередь",
+  "open": "открыть папку",
+  "go": "Промыть",
+  "gocheck": "Проверить",
+  "loading": "Загружаю…",
+  "tagcheck": "проверка",
+  "lv": "ур.",
+  "queued": "в очереди",
+  "working": "обработка",
+  "done": "готово",
+  "error": "ошибка",
+  "yes": "ЕСТЬ",
+  "no": "нет",
+  "tags": "тегов",
+  "was": "было",
+  "wasnt": "не было",
+  "stays": "ОСТАЛОСЬ",
+  "left": "остался тег",
+  "failed": "Не удалось добавить файлы"
+ }
+};
+// messages that come from the server in English
+const ERR = [
+  [/^Unsupported format: (.*)/, 'Формат не поддерживается: $1'], [/^Animated image: .*/, 'Анимация: доступен только уровень 1'],
+  [/^Image with transparency: .*/, 'Картинка с прозрачностью: доступен только уровень 1'], [/^Colour mode (.*): .*/, 'Цветовой режим $1: доступен только уровень 1'],
+  [/^Broken file: (.*)/, 'Файл повреждён: $1'], [/^No video or image in the file/, 'В файле нет видео или картинки'], [/^Missing: (.*)\. Run: (.*)/, 'Не хватает: $1. Выполни в терминале: $2'],
+];
+let lang = document.documentElement.lang;
+const t = k => T[lang][k];
+const errText = s => lang === 'ru' ? ERR.reduce((m, [re, to]) => m.replace(re, to), s) : s;
+const label = () => { $('#go').textContent = t(mode === 'clean' ? 'go' : 'gocheck'); };
+function setLang(l){
+  lang = document.documentElement.lang = l;
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('.langs a').forEach(a => a.classList.toggle('on', a.dataset.lang === l));
+  label();
+}
+document.querySelectorAll('.langs a').forEach(a => a.onclick = () => {
+  setLang(a.dataset.lang); poll();
+  fetch('/api/lang', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lang})});
+});
+let files = [], mode = 'clean', level = 1, polling = null;
+
+function setFiles(list){
+  files = [...list];
+  $('#picked').textContent = files.length ? files.map(f => f.name).join(' · ') : '';
+  $('#go').disabled = !files.length;
+}
+const drop = $('#drop');
+drop.onclick = () => $('#file').click();
+$('#file').onchange = e => setFiles(e.target.files);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); setFiles(e.dataTransfer.files); };
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  mode = b.dataset.mode;
+  $('#cleanOpts').style.display = mode === 'clean' ? '' : 'none';
+  label();
+});
+document.querySelectorAll('.lv').forEach(el => el.onclick = () => {
+  document.querySelectorAll('.lv').forEach(x => x.classList.toggle('on', x === el));
+  level = +el.dataset.lv;
+  $('#copiesBox').classList.toggle('off', level === 1);
+  $('#mirrorBox').classList.toggle('off', level !== 3);
+});
+
+$('#go').onclick = async () => {
+  const fd = new FormData();
+  files.forEach(f => fd.append('files', f));
+  fd.append('mode', mode); fd.append('level', level);
+  fd.append('copies', level === 1 ? 1 : Math.max(1, Math.min(20, +$('#copies').value || 1)));
+  fd.append('mirror', level === 3 && $('#mirror').checked ? '1' : '0');
+  $('#go').disabled = true; $('#go').textContent = t('loading');
+  let ok = false;
+  try { ok = (await fetch('/api/process', {method: 'POST', body: fd})).ok; } catch {}
+  label();
+  if (!ok) { $('#go').disabled = false; alert(t('failed')); return; }
+  setFiles([]); $('#file').value = '';
+  poll();
+};
+
+const reveal = p => fetch('/api/reveal', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: p})});
+$('#openOut').onclick = () => reveal('');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const base = p => p.split('/').pop();
+
+function render(list){
+  $('#jobs').innerHTML = list.map(j => {
+    const tag = j.mode === 'check' ? t('tagcheck') : `${t('lv')} ${j.level}` + (j.copies > 1 && j.level > 1 ? ` ×${j.copies}` : '');
+    const st = t(j.status);
+    let body = '';
+    if (j.status === 'queued' || j.status === 'working') body = '<div class="bar"></div>';
+    if (j.status === 'error') body = `<div class="res bad">${esc(errText(j.error))}</div>`;
+    if (j.status === 'done' && j.report) {
+      const r = j.report;
+      body = `<div class="res"><div class="row">C2PA: ${r.c2pa ? '<span class="bad">' + t('yes') + '</span>' : '<span class="ok">' + t('no') + '</span>'}
+        · ${t('tags')}: ${r.meta.length}</div>${r.meta.map(t => `<div class="left">${esc(t)}</div>`).join('')}</div>`;
+    }
+    if (j.status === 'done' && j.results.length) {
+      body = '<div class="res">' + j.results.map(r => `<div class="row">
+          ${r.ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'}
+          <a data-p="${esc(r.out)}">${esc(base(r.out))}</a>
+          <span>C2PA: ${r.c2pa_before ? t('was') : t('wasnt')} → ${r.c2pa_after ? '<span class="bad">' + t('stays') + '</span>' : '<span class="ok">' + t('no') + '</span>'}</span>
+        </div>${r.leftover.map(t => `<div class="left">${t('left')}: ${esc(t)}</div>`).join('')}`).join('') + '</div>';
+    }
+    return `<div class="job"><div class="t"><span class="tag">${tag}</span><span class="nm">${esc(j.name)}</span>
+      <span class="st ${j.status === 'error' ? 'err' : ''}">${st}</span></div>${body}</div>`;
+  }).join('');
+  document.querySelectorAll('.res a').forEach(a => a.onclick = () => reveal(a.dataset.p));
+}
+
+async function poll(){
+  clearTimeout(polling);
+  const list = await (await fetch('/api/jobs')).json();
+  render(list);
+  if (list.some(j => j.status === 'queued' || j.status === 'working')) polling = setTimeout(poll, 800);
+}
+setLang(lang);
+poll();
+</script>
+</body>
+</html>
