@@ -6,7 +6,7 @@
 
 A free Reels uniquifier and metadata remover for Mac:
 
-- **Makes unique copies of videos and photos.** Up to 20 copies with small edits to the frame, colour, speed and sound. To the eye it is the same video: no borders, no captions, no jumps.
+- **Makes unique copies of videos and photos.** Up to 20 copies with small edits to the frame, colour, speed and sound. To the eye it is the same video.
 - **Removes metadata:** GPS coordinates, phone model, dates, editing software, prompts and C2PA.
 
 Everything runs on your Mac. Originals are never changed.
