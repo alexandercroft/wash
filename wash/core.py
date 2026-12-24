@@ -4,9 +4,10 @@ Levels:
   1 - metadata only. Video is not re-encoded, photo pixels are not touched.
       Orientation and the ICC colour profile stay: without them a photo turns
       sideways or changes colour.
-  2 - plus small edits: crop/zoom 1-3 %, colour, speed +-1-2 %, noise.
-  3 - plus stronger ones: zoom 3-6 %, rotation +-0.6 deg, audio pitch, optional mirror.
-  4 - a new 9:16 version of a video: another layout, its own headline, another start, other sound.
+  2 - plus small edits: zoom, perspective, colour, speed, noise, equalizer,
+      a faint grid and texture over the picture.
+  3 - the same but stronger, plus rotation, darker edges, a slow smooth zoom,
+      audio pitch, optional mirror.
 
 Every copy gets its own random set of edits. Every result is checked with
 c2patool and exiftool.
@@ -23,12 +24,6 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
-
-W, H = 1080, 1920  # level 4 frame
-LAYOUTS = ("blur", "color", "tilt")
-# background and headline colours, level 4
-_COLORS = (("F2C230", "141414"), ("1D4ED8", "FFFFFF"), ("EDEAE2", "141414"), ("C8371E", "FFFFFF"),
-           ("141414", "FFFFFF"), ("BFE3C8", "141414"), ("6D3FC0", "FFFFFF"), ("F4B6C2", "141414"))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
@@ -158,9 +153,8 @@ def leftover_meta(path: str) -> list[str]:
 
 
 def probe(path: str) -> dict:
-    p = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])
-    data = json.loads(p.stdout)
-    streams = data.get("streams", [])
+    p = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", path])
+    streams = json.loads(p.stdout).get("streams", [])
     v = next((s for s in streams if s.get("codec_type") == "video"), None)
     a = next((s for s in streams if s.get("codec_type") == "audio"), None)
     if v is None:
@@ -172,8 +166,8 @@ def probe(path: str) -> dict:
             rot = int(round(float(sd["rotation"]))) % 360
     if rot in (90, 270):  # ffmpeg rotates the frame itself, so the sides swap
         w, h = h, w
-    return {"w": w, "h": h, "dur": float(v.get("duration") or data.get("format", {}).get("duration", 0)),
-            "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"), "vcodec": v.get("codec_name"),
+    num, den = (v.get("avg_frame_rate") or "0/0").split("/")
+    return {"w": w, "h": h, "fps": float(num) / float(den) if float(num) and float(den) else 30.0, "vcodec": v.get("codec_name"),
             "subs": [x for s in streams if s.get("codec_name") == "mov_text" for x in ("-map", f"0:{s['index']}")],
             "audio": a is not None, "sr": int(a.get("sample_rate", 48000)) if a else 48000}
 
@@ -382,19 +376,23 @@ def _away_from_one(rng: random.Random, lo: float, hi: float, dead: float) -> flo
             return x
 
 
-def make_params(level: int, rng: random.Random, mirror: bool, w: int, h: int) -> dict:
+def make_params(level: int, rng: random.Random, mirror: bool) -> dict:
     strong = level >= 3
-    angle = rng.uniform(0.25, 0.6) * rng.choice((-1, 1)) if strong else 0.0
-    zoom = rng.uniform(1.03, 1.06) if strong else rng.uniform(1.01, 1.03)
-    if angle:  # enough zoom to hide black corners after rotation
-        a = math.radians(abs(angle))
-        need = math.cos(a) + (max(w, h) / min(w, h)) * math.sin(a)
-        zoom = max(zoom, need + 0.005)
+    skew = (0.035, 0.006) if strong else (0.015, 0.003)  # little along y, or lines of text tilt
     return {
-        "zoom": round(zoom, 4),
+        "zoom": round(rng.uniform(1.05, 1.08) if strong else rng.uniform(1.015, 1.03), 4),
         "fx": round(rng.uniform(0.15, 0.85), 3),       # where to shift the frame along X
         "fy": round(rng.uniform(0.15, 0.85), 3),
-        "angle": round(angle, 3),
+        "angle": round(rng.uniform(0.3, 0.6) * rng.choice((-1, 1)), 3) if strong else 0.0,
+        "skew": [round(rng.uniform(0, skew[i % 2]), 4) for i in range(8)],  # how far each corner moves in, x and y
+        "drift": 0.012 if strong else 0.0,             # slow zoom there and back
+        "hue": round(rng.uniform(2, 4) * rng.choice((-1, 1)) if strong else rng.uniform(1, 2) * rng.choice((-1, 1)), 2),
+        "texture": rng.randint(4, 6) if strong else rng.randint(2, 3),  # brightness steps of 255
+        "cells": rng.randint(6, 11),                   # texture spots across the frame
+        "grid": 2 if strong else 1,
+        "grid_step": round(rng.uniform(0.035, 0.07), 4),
+        "edges": rng.randint(6, 12) if strong else 0,
+        "eq": [round(rng.uniform(1, 2) * rng.choice((-1, 1)) * (1 if strong else 0.5), 2) for _ in range(3)],
         "brightness": round(rng.uniform(-0.03, 0.03) if strong else rng.uniform(-0.015, 0.015), 4),
         "contrast": round(_away_from_one(rng, 0.95, 1.05, 0.01) if strong else _away_from_one(rng, 0.97, 1.03, 0.005), 4),
         "saturation": round(_away_from_one(rng, 0.92, 1.08, 0.015) if strong else _away_from_one(rng, 0.95, 1.05, 0.01), 4),
@@ -407,22 +405,62 @@ def make_params(level: int, rng: random.Random, mirror: bool, w: int, h: int) ->
     }
 
 
-def _vf(p: dict, w: int, h: int, video: bool) -> str:
+def _corners(p: dict, w: int, h: int, fps: float) -> str:
+    """Zoom, rotation and perspective in one step: which four points of the frame become its corners."""
+    a = math.radians(p["angle"])
+    pts = []
+    for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        x = sx * w / 2 * (1 - 2 * p["skew"][2 * i]) / p["zoom"]
+        y = sy * h / 2 * (1 - 2 * p["skew"][2 * i + 1]) / p["zoom"]
+        pts.append((x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)))
+    # never look outside the frame: that would show smeared edges
+    k = min(1, *(w / 2 / abs(x) for x, _ in pts), *(h / 2 / abs(y) for _, y in pts))
+    pts = [(x * k, y * k) for x, y in pts]
+    lo_x, hi_x = -w / 2 - min(x for x, _ in pts), w / 2 - max(x for x, _ in pts)
+    lo_y, hi_y = -h / 2 - min(y for _, y in pts), h / 2 - max(y for _, y in pts)
+    cx = w / 2 + lo_x + (hi_x - lo_x) * p["fx"]
+    cy = h / 2 + lo_y + (hi_y - lo_y) * p["fy"]
+    move = f"*(1-{p['drift'] / 2}*(1-cos(2*PI*on/{fps * 14:.1f})))" if fps and p["drift"] else ""
     parts = []
-    if p["mirror"]:
-        parts.append("hflip")
-    if p["angle"]:
-        parts.append(f"rotate={p['angle']}*PI/180:c=black")
-    z = p["zoom"]
-    parts.append(f"crop=trunc(iw/{z}/2)*2:trunc(ih/{z}/2)*2:(iw-ow)*{p['fx']}:(ih-oh)*{p['fy']}")
-    parts.append(f"scale={w}:{h}:flags=lanczos")
-    parts.append(f"eq=brightness={p['brightness']}:contrast={p['contrast']}"
-                 f":saturation={p['saturation']}:gamma={p['gamma']}")
-    parts.append(f"noise=alls={p['noise']}:allf={'t+u' if video else 'u'}:all_seed={p['seed'] % 100000}")
-    if video:
-        parts.append(f"setpts=PTS/{p['speed']}")
-        parts.append("format=yuv420p")
-    return ",".join(parts)
+    for i, (x, y) in enumerate(pts):
+        parts += [f"x{i}='{cx:.3f}+({x:.3f}){move}'", f"y{i}='{cy:.3f}+({y:.3f}){move}'"]
+    return "perspective=" + ":".join(parts) + ":interpolation=cubic" + (":eval=frame" if move else "")
+
+
+def _veil(p: dict, w: int, h: int, chroma: int, dst: str) -> None:
+    """One raw YUV frame that is added to the picture: 128 changes nothing."""
+    from PIL import Image, ImageChops, ImageDraw
+    rng = random.Random(p["seed"])
+    rows = max(2, round(p["cells"] * h / w))
+    spots = bytes(128 + rng.randint(-p["texture"], p["texture"]) for _ in range(p["cells"] * rows))
+    veil = Image.frombytes("L", (p["cells"], rows), spots).resize((w, h), Image.Resampling.BICUBIC)
+    lines = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(lines)
+    step = max(8, round(min(w, h) * p["grid_step"]))
+    for x in range(rng.randrange(step), w, step):
+        draw.line((x, 0, x, h), fill=p["grid"])
+    for y in range(rng.randrange(step), h, step):
+        draw.line((0, y, w, y), fill=p["grid"])
+    veil = ImageChops.add(veil, lines)
+    if p["edges"]:
+        dark = Image.radial_gradient("L").point([max(0, i - 110) * p["edges"] // 145 for i in range(256)])
+        veil = ImageChops.subtract(veil, dark.resize((w, h), Image.Resampling.BICUBIC))
+    with open(dst, "wb") as f:
+        f.write(veil.tobytes())
+        f.write(b"\x80" * (2 * chroma))
+
+
+def _graph(p: dict, w: int, h: int, fps: float, fmt: str) -> str:
+    """Input 0 is the picture, input 1 is the veil. fps is 0 for photos."""
+    parts = [f"format={fmt}"] + (["hflip"] if p["mirror"] else [])
+    parts += [_corners(p, w, h, fps),
+              f"eq=brightness={p['brightness']}:contrast={p['contrast']}"
+              f":saturation={p['saturation']}:gamma={p['gamma']}",
+              f"hue=h={p['hue']}"]
+    grain = f"noise=alls={p['noise']}:allf={'t+u' if fps else 'u'}:all_seed={p['seed'] % 100000}"
+    end = f",setpts=PTS/{p['speed']}" if fps else ""
+    return (f"[0:v:0]{','.join(parts)}[a];[a][1:v]blend=all_mode=grainmerge:eof_action=repeat,"
+            f"{grain}{end},format={fmt}[out]")
 
 
 def _af(p: dict, sr: int) -> str:
@@ -430,14 +468,18 @@ def _af(p: dict, sr: int) -> str:
     if p["pitch"] != 1.0:  # change pitch, keep duration
         parts += [f"asetrate={round(sr * p['pitch'])}", f"aresample={sr}", f"atempo={1 / p['pitch']:.5f}"]
     parts.append(f"atempo={p['speed']}")
+    parts += [f"equalizer=f={f}:t=o:w=1.5:g={g}" for f, g in zip((180, 1200, 5000), p["eq"])]
     return ",".join(parts)
 
 
 def _remix_video(src: str, dst: str, p: dict) -> None:
     info = probe(src)
     w, h = info["w"], info["h"]
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?",
-           "-vf", _vf(p, w, h, True),
+    veil = dst + ".yuv"
+    _veil(p, w, h, ((w + 1) // 2) * ((h + 1) // 2), veil)
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", src,
+           "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-i", veil,
+           "-filter_complex", _graph(p, w, h, info["fps"], "yuv420p"), "-map", "[out]", "-map", "0:a:0?",
            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high",
            *_sei_bsf("h264")]
     if info["audio"]:
@@ -453,127 +495,23 @@ def _remix_image(src: str, dst: str, p: dict) -> None:
     info = probe(upright)
     ext = os.path.splitext(dst)[1].lower()
     q = {".jpg": ["-q:v", "2"], ".jpeg": ["-q:v", "2"]}.get(ext, [])
-    _write_still(["ffmpeg", "-v", "error", "-y", "-i", upright, "-frames:v", "1",
-                  "-vf", _vf(p, info["w"], info["h"], False), "-map_metadata", "-1", *q], dst)
+    w, h = info["w"], info["h"]
+    veil = dst + ".yuv"
+    _veil(p, w, h, w * h, veil)
+    _write_still(["ffmpeg", "-v", "error", "-y", "-i", upright,
+                  "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", f"{w}x{h}", "-i", veil,
+                  "-filter_complex", _graph(p, w, h, 0, "yuv444p"), "-map", "[out]", "-frames:v", "1",
+                  "-map_metadata", "-1", *q], dst)
     _wipe_image(dst, src, orientation=False)
-
-
-# ---------- level 4: a new version of a video ----------
-
-def _headline(text: str, color: str, shadow: bool, dst: str) -> None:
-    """Transparent PNG of the whole frame with the headline at the top. macOS draws it, so emoji work."""
-    import AppKit as ak
-    x, y, w, h = 80, 190, W - 160, 290
-    rgb = [int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    style = ak.NSMutableParagraphStyle.alloc().init()
-    style.setAlignment_(ak.NSTextAlignmentCenter)
-    attrs = {ak.NSForegroundColorAttributeName: ak.NSColor.colorWithSRGBRed_green_blue_alpha_(*rgb, 1),
-             ak.NSParagraphStyleAttributeName: style}
-    if shadow:
-        sh = ak.NSShadow.alloc().init()
-        sh.setShadowBlurRadius_(18)
-        sh.setShadowColor_(ak.NSColor.colorWithWhite_alpha_(0, 0.7))
-        attrs[ak.NSShadowAttributeName] = sh
-    options = ak.NSStringDrawingUsesLineFragmentOrigin
-    for size in range(88, 19, -4):
-        attrs[ak.NSFontAttributeName] = ak.NSFont.systemFontOfSize_weight_(size, ak.NSFontWeightHeavy)
-        s = ak.NSAttributedString.alloc().initWithString_attributes_(text, attrs)
-        box = s.boundingRectWithSize_options_((w, 10000), options).size
-        widest = max(ak.NSAttributedString.alloc().initWithString_attributes_(word, attrs).size().width
-                     for word in text.split())
-        # a long word goes to the next line in pieces rather than shrink the text further
-        if box.height <= h and (widest <= w or size <= 52):
-            break
-    else:
-        raise RuntimeError(f"Headline is too long: {text[:40]}")
-    rep = ak.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
-        None, W, H, 8, 4, True, False, ak.NSDeviceRGBColorSpace, 0, 0)
-    ak.NSGraphicsContext.saveGraphicsState()
-    try:
-        ak.NSGraphicsContext.setCurrentContext_(ak.NSGraphicsContext.graphicsContextWithBitmapImageRep_(rep))
-        # the headline stands on the bottom edge of its box, next to the video
-        s.drawWithRect_options_(((x, H - y - h), (w, box.height)), options)
-    finally:
-        ak.NSGraphicsContext.restoreGraphicsState()
-    rep.representationUsingType_properties_(ak.NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(dst, True)
-
-
-def make_version(i: int, rng: random.Random, first: int, mirror: bool, texts: list[str]) -> dict:
-    """Edits for copy number i: layouts and colours go in turn, so neighbours never look alike."""
-    p = make_params(3, rng, mirror, W, H)
-    bg, ink = _COLORS[(first + i) % len(_COLORS)]
-    layout = LAYOUTS[(first + i) % len(LAYOUTS)]
-    return p | {"angle": round(rng.uniform(2, 3.5) * rng.choice((-1, 1)), 2) if layout == "tilt" else 0.0,
-                "pitch": round(_away_from_one(rng, 0.96, 1.04, 0.02), 4),
-                "layout": layout, "bg": bg, "ink": "FFFFFF" if layout == "blur" else ink,
-                "size": round(rng.uniform(0.92, 1), 3), "dx": rng.randint(-40, 40), "dy": rng.randint(-25, 25),
-                "text": texts[i % len(texts)] if texts else ""}
-
-
-def _version_graph(p: dict, info: dict) -> str:
-    top, bottom = (510, 1640) if p["text"] else (280, 1640)
-    bw, bh = round(1000 * p["size"]), round((bottom - top) * p["size"])
-    if p["angle"]:  # leave room for the corners
-        bw, bh = round(bw * 0.92), round(bh * 0.95)
-    z = p["zoom"]
-    head = []
-    if info["hdr"]:  # macOS turns HDR into ordinary colour
-        head += ["format=p010le", "hwupload", "scale_vt=color_matrix=bt709:color_primaries=bt709:color_transfer=bt709",
-                 "hwdownload", "format=p010le"]
-    head += ["scale=trunc(iw*sar/2)*2:trunc(ih/2)*2", "setsar=1"] + (["hflip"] if p["mirror"] else [])
-    head += [f"crop=trunc(iw/{z}/2)*2:trunc(ih/{z}/2)*2:(iw-ow)*{p['fx']}:(ih-oh)*{p['fy']}",
-             f"eq=brightness={p['brightness']}:contrast={p['contrast']}:saturation={p['saturation']}:gamma={p['gamma']}",
-             f"setpts=PTS/{p['speed']}", "format=yuv420p"]
-    fit = f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
-    place = f"(W-w)/2+{p['dx']}:{(top + bottom) // 2 + p['dy']}-h/2"
-    if p["layout"] == "blur":
-        g = ("split[a][b];[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=14,"
-             f"scale={W}:{H},eq=brightness=-0.12[bg];[b]{fit}[card];[bg][card]overlay={place}")
-    else:
-        turn = f",rotate={p['angle']}*PI/180:ow=rotw({p['angle']}*PI/180):oh=roth({p['angle']}*PI/180):c=0x{p['bg']}" if p["angle"] else ""
-        g = (f"{fit},format=gbrp{turn},pad={W}:{H}:{place.replace('W', 'ow').replace('-w', '-iw').replace('-h/', '-ih/')}"
-             f":color=0x{p['bg']}")
-    g = "[0:v:0]" + ",".join(head) + "," + g
-    if p["text"]:
-        g += "[v];[v][1:v]overlay=0:0"
-    return g + ",scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[out]"
-
-
-def _version_video(src: str, dst: str, p: dict, start: float, mute: bool) -> None:
-    info = probe(src)
-    if info["dur"] - start < 1:
-        raise RuntimeError("Nothing left: the video is shorter than the part to cut")
-    cmd = ["ffmpeg", "-v", "error", "-y"]
-    if info["hdr"]:
-        cmd += ["-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt"]
-    cmd += ["-ss", str(start), "-i", src]
-    if p["text"]:
-        png = dst + ".png"
-        _headline(p["text"], p["ink"], p["layout"] == "blur", png)
-        cmd += ["-i", png]
-    cmd += ["-filter_complex", _version_graph(p, info), "-map", "[out]",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", *_sei_bsf("h264")]
-    if info["audio"] and not mute:
-        cmd += ["-map", "0:a:0", "-af", _af(p, info["sr"]), "-c:a", "aac", "-b:a", "192k"]
-    _run([*cmd, "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
-          "-movflags", "+faststart", dst])
 
 
 # ---------- entry point ----------
 
 def process(src: str, level: int, out_dir: str, copies: int = 1,
-            mirror: bool = False, seed: int | None = None,
-            texts: list[str] | None = None, start: float = 0, mute: bool = False) -> list[Result]:
-    """texts, start (seconds to cut off) and mute work at level 4 only."""
-    if level not in (1, 2, 3, 4):
-        raise ValueError("Level must be 1, 2, 3 or 4")
+            mirror: bool = False, seed: int | None = None) -> list[Result]:
+    if level not in (1, 2, 3):
+        raise ValueError("Level must be 1, 2 or 3")
     kind = kind_of(src)
-    if level == 4 and kind != "video":
-        raise RuntimeError("Level 4 is for videos only")
-    if not 0 <= start < math.inf:
-        raise ValueError("The start must be a number of seconds")
-    texts = [t.strip() for t in texts or [] if t.strip()]
     if missing_tools():
         raise RuntimeError(f"Missing: {', '.join(missing_tools())}. Run: brew install ffmpeg exiftool c2patool")
     _check_readable(src)
@@ -596,11 +534,6 @@ def process(src: str, level: int, out_dir: str, copies: int = 1,
             _run(["sips", "-s", "format", "jpeg", link, "-s", "formatOptions", "best", "--out", work_src])
             ext = ".jpg"
 
-        if level == 4:
-            ext = ".mp4"
-            for t in texts:  # a bad headline must stop the work before the first copy
-                _headline(t, "FFFFFF", False, os.path.join(tmpdir, "text.png"))
-        first = rng.randrange(len(_COLORS) * len(LAYOUTS))
         results = []
         for i in range(copies):
             suffix = f"_L{level}" + (f"_{i + 1:02d}" if copies > 1 else "")
@@ -608,12 +541,8 @@ def process(src: str, level: int, out_dir: str, copies: int = 1,
             params = {}
             if level == 1:
                 (_strip_video if kind == "video" else _strip_image)(work_src, tmp_out)
-            elif level == 4:
-                params = make_version(i, rng, first, mirror, texts)
-                _version_video(work_src, tmp_out, params, start, mute)
             else:
-                info = probe(work_src)
-                params = make_params(level, rng, mirror, info["w"], info["h"])
+                params = make_params(level, rng, mirror)
                 (_remix_video if kind == "video" else _remix_image)(work_src, tmp_out, params)
             results.append(Result(src=src, out=tmp_out, level=level, c2pa_before=c2pa_before,
                                   c2pa_after=has_c2pa(tmp_out), leftover=leftover_meta(tmp_out),

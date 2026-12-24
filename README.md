@@ -4,10 +4,10 @@
 
 <p align="center"><img src="assets/preview.png" alt="WASH window: drop files, choose a level, see the result" width="720"></p>
 
-A free Mac app with two jobs:
+A free Reels uniquifier and metadata remover for Mac:
 
-- **Makes new versions of your Reels.** Copies differ in layout, colour, speed and pitch. Add a headline for each one, cut the start or remove the sound: handy for Instagram Trial Reels.
-- **Removes metadata** from photos and videos: GPS coordinates, phone model, dates, editing software, prompts and C2PA.
+- **Makes unique copies of videos and photos.** Up to 20 copies with small edits to the frame, colour, speed and sound. To the eye it is the same video: no borders, no captions, no jumps.
+- **Removes metadata:** GPS coordinates, phone model, dates, editing software, prompts and C2PA.
 
 Everything runs on your Mac. Originals are never changed.
 
@@ -34,33 +34,29 @@ Keep the folder outside Documents, Desktop and Downloads: macOS does not let an 
 | Level | What changes |
 |---|---|
 | **1 · Metadata** | Tags only. Pixels and sound stay exactly the same |
-| **2 · Light** | Also crop 1–3%, colour, speed ±1–2%, a little noise |
-| **3 · Strong** | Also zoom 3–6%, rotation up to 0.6°, audio pitch, optional mirror |
-| **4 · Version** | Video only. A new 9:16 frame: the video on a blurred, coloured or tilted card, with your headline, different pitch and speed. You can cut the start and remove the sound |
+| **2 · Light** | Also zoom 1.5–3%, slight perspective, colour, speed ±1–2%, equalizer, a little grain, a barely visible grid and texture |
+| **3 · Strong** | The same but stronger: zoom 5–8%, rotation up to 0.6°, a slow smooth zoom, slightly darker corners, different audio pitch. Optional mirror |
 
-On levels 2, 3 and 4 you can make up to 20 copies at once, each with its own edits.
+On levels 2 and 3 you can make up to 20 copies at once, each with its own edits.
 **Check only** shows what is inside a file and changes nothing.
 
 After processing, WASH checks every result with ExifTool and c2patool. A green tick means they found
 no C2PA and no tags that tell who made the file, where or with what.
 
-## New versions for Trial Reels
+## How much the picture changes
 
-Type one headline per line: line 1 goes to copy 1, line 2 to copy 2. Layouts and colours change from copy to copy.
+I took 18 frames from three videos, processed them and compressed them as an upload would. Then I compared
+fingerprints built the way Meta's open PDQ algorithm builds them. Out of 256 bits, this many differ:
 
-How much does an edit change the picture? I compared frames of three videos with the image model built
-into macOS (0 is the same frame, two different videos give about 1.03):
-
-| Edit | Difference |
+| Edit | Bits |
 |---|---|
-| Saving the file again, new metadata | 0.08 |
-| Invisible grid over the picture | 0.13 |
-| Levels 2 and 3 | about 0.3 |
-| **Level 4** | **0.75** |
+| Saving the file again, new metadata | 1 |
+| Only a grid, only noise or only colour | 1–2 |
+| Level 2 | 34 |
+| **Level 3** | **81** |
 
-So WASH does not draw invisible grids and does not write fake CapCut or Final Cut tags: they do not change the picture.
-This is my own small test, not Instagram's check. Instagram [says](https://help.instagram.com/1013292530224018) a trial reel
-may get limited reach if it detects content you shared before, so give every version its own idea, not only its own frame.
+PDQ suggests treating pictures up to 31 bits apart as the same. Level 3 passed that mark on every frame, level 2 on about half.
+This is my own small test, not Instagram's check: how it compares videos is not public. Stronger neural networks still recognise the video after level 3.
 
 ## What stays, and what WASH does not do
 
@@ -68,7 +64,7 @@ may get limited reach if it detects content you shared before, so give every ver
 - **iPhone HEIC keeps its depth map and HDR layer** on level 1, with their technical data. Level 2 turns HEIC into a plain JPG.
 - **Invisible watermarks stay.** SynthID and similar marks live in the pixels and are not metadata.
 - **WASH does not promise that a platform will treat a copy as unique**, and it does not beat AI detectors.
-- Levels 2, 3 and 4 save video as 8-bit H.264 with one audio track and no subtitles, so HDR video loses quality. Level 4 turns HDR into ordinary colour. Transparent, animated and CMYK pictures work on level 1 only.
+- Levels 2 and 3 save video as 8-bit H.264 with one audio track and no subtitles, so HDR video loses quality. Transparent, animated and CMYK pictures work on level 1 only.
 - An Ultra HDR JPG can lose its HDR layer and open as a regular photo.
 
 Use it on your own files. If a platform asks you to label AI content, label it: removing C2PA does not cancel that rule.
@@ -79,7 +75,6 @@ Use it on your own files. If a platform asks you to label AI content, label it: 
 cd ~/Apps/wash
 venv/bin/python cli.py check photo.jpg
 venv/bin/python cli.py clean photo.jpg clip.mp4 --level 2 --copies 3
-venv/bin/python cli.py clean clip.mp4 --level 4 --copies 2 --text "First angle" --text "Second angle" --start 1.5
 ```
 
 Add `--json` for machine-readable output. The exit code is 1 if any file failed.

@@ -53,7 +53,7 @@ def _worker():
             if job["mode"] == "check":
                 job["report"] = core.check(job["src"])
             else:
-                res = core.process(job["src"], job["level"], OUTPUT_DIR, job["copies"], job["mirror"], **job["version"])
+                res = core.process(job["src"], job["level"], OUTPUT_DIR, job["copies"], job["mirror"])
                 job["results"] = [r.as_dict() for r in res]
             job["status"] = "done"
         except Exception as e:
@@ -84,14 +84,6 @@ def api_process():
     level = int(request.form.get("level", 1))
     copies = int(request.form.get("copies", 1))
     mirror = request.form.get("mirror") == "1"
-    version = {}
-    if level == 4:
-        try:
-            start = float((request.form.get("start") or "0").replace(",", "."))
-        except ValueError:
-            start = -1.0  # core refuses it and names the reason
-        version = {"texts": request.form.get("texts", "").splitlines(), "start": start,
-                   "mute": request.form.get("mute") == "1"}
     created = []
     for f in request.files.getlist("files"):
         name = os.path.basename(f.filename or "file")
@@ -101,7 +93,7 @@ def api_process():
         src = os.path.join(d, name)
         f.save(src)
         jobs[jid] = {"id": jid, "name": name, "src": src, "mode": mode, "level": level,
-                     "copies": copies, "mirror": mirror, "version": version, "status": "queued",
+                     "copies": copies, "mirror": mirror, "status": "queued",
                      "results": [], "report": None, "error": None}
         try:
             core.kind_of(src)

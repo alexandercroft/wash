@@ -22,7 +22,6 @@ git clone https://github.com/alexandercroft/wash ~/Apps/wash && ~/Apps/wash/inst
 ```
 
 Level 1 removes tags and keeps the pixels. Levels 2 and 3 also edit the picture and accept `--copies 1..20`.
-Level 4 is for videos only: it makes new 9:16 versions with other layouts. It also takes `--text` (repeat it: one headline per copy), `--start SEC` and `--mute`.
 `"ok": true` means ExifTool and c2patool found nothing. Originals are never changed.
 
 ## Tell the user the truth

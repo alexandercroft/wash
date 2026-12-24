@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """WASH. from the terminal.
 
-  venv/bin/python cli.py clean FILES... [--level 1|2|3|4] [--copies N] [--mirror] [--out DIR] [--json]
-                                          level 4: [--text LINE]... [--start SEC] [--mute]
+  venv/bin/python cli.py clean FILES... [--level 1|2|3] [--copies N] [--mirror] [--out DIR] [--json]
   venv/bin/python cli.py check FILES...    # report only: C2PA and remaining tags
 """
 
@@ -21,12 +20,9 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("clean", help="write cleaned copies")
     c.add_argument("files", nargs="+")
-    c.add_argument("--level", type=int, default=1, choices=(1, 2, 3, 4))
-    c.add_argument("--copies", type=int, default=1, help="copies per file, levels 2-4")
-    c.add_argument("--mirror", action="store_true", help="flip the picture, levels 3 and 4")
-    c.add_argument("--text", action="append", help="headline, level 4; repeat it to give each copy its own")
-    c.add_argument("--start", type=float, default=0, help="cut off this many seconds, level 4")
-    c.add_argument("--mute", action="store_true", help="no sound, level 4")
+    c.add_argument("--level", type=int, default=1, choices=(1, 2, 3))
+    c.add_argument("--copies", type=int, default=1, help="copies per file, levels 2 and 3")
+    c.add_argument("--mirror", action="store_true", help="flip the picture, level 3")
     c.add_argument("--out", default=DEFAULT_OUT)
     c.add_argument("--json", action="store_true")
     k = sub.add_parser("check", help="report only, changes nothing")
@@ -45,8 +41,7 @@ def main() -> int:
                     for t in r["meta"]:
                         print("   ", t)
                 continue
-            for r in core.process(f, a.level, a.out, a.copies, a.mirror,
-                                  texts=a.text, start=a.start, mute=a.mute):
+            for r in core.process(f, a.level, a.out, a.copies, a.mirror):
                 out.append(r.as_dict())
                 bad += not r.ok
                 if not a.json:
