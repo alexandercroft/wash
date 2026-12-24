@@ -6,6 +6,7 @@ Levels:
       sideways or changes colour.
   2 - plus small edits: crop/zoom 1-3 %, colour, speed +-1-2 %, noise.
   3 - plus stronger ones: zoom 3-6 %, rotation +-0.6 deg, audio pitch, optional mirror.
+  4 - a new 9:16 version of a video: another layout, its own headline, another start, other sound.
 
 Every copy gets its own random set of edits. Every result is checked with
 c2patool and exiftool.
@@ -22,6 +23,12 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
+
+W, H = 1080, 1920  # level 4 frame
+LAYOUTS = ("blur", "color", "tilt")
+# background and headline colours, level 4
+_COLORS = (("F2C230", "141414"), ("1D4ED8", "FFFFFF"), ("EDEAE2", "141414"), ("C8371E", "FFFFFF"),
+           ("141414", "FFFFFF"), ("BFE3C8", "141414"), ("6D3FC0", "FFFFFF"), ("F4B6C2", "141414"))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
@@ -151,8 +158,9 @@ def leftover_meta(path: str) -> list[str]:
 
 
 def probe(path: str) -> dict:
-    p = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", path])
-    streams = json.loads(p.stdout).get("streams", [])
+    p = _run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])
+    data = json.loads(p.stdout)
+    streams = data.get("streams", [])
     v = next((s for s in streams if s.get("codec_type") == "video"), None)
     a = next((s for s in streams if s.get("codec_type") == "audio"), None)
     if v is None:
@@ -164,7 +172,8 @@ def probe(path: str) -> dict:
             rot = int(round(float(sd["rotation"]))) % 360
     if rot in (90, 270):  # ffmpeg rotates the frame itself, so the sides swap
         w, h = h, w
-    return {"w": w, "h": h, "vcodec": v.get("codec_name"),
+    return {"w": w, "h": h, "dur": float(v.get("duration") or data.get("format", {}).get("duration", 0)),
+            "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"), "vcodec": v.get("codec_name"),
             "subs": [x for s in streams if s.get("codec_name") == "mov_text" for x in ("-map", f"0:{s['index']}")],
             "audio": a is not None, "sr": int(a.get("sample_rate", 48000)) if a else 48000}
 
@@ -417,7 +426,7 @@ def _vf(p: dict, w: int, h: int, video: bool) -> str:
 
 
 def _af(p: dict, sr: int) -> str:
-    parts = []
+    parts = ["aresample=async=1:first_pts=0"]  # sound that starts later than the picture stays in place
     if p["pitch"] != 1.0:  # change pitch, keep duration
         parts += [f"asetrate={round(sr * p['pitch'])}", f"aresample={sr}", f"atempo={1 / p['pitch']:.5f}"]
     parts.append(f"atempo={p['speed']}")
@@ -449,13 +458,122 @@ def _remix_image(src: str, dst: str, p: dict) -> None:
     _wipe_image(dst, src, orientation=False)
 
 
+# ---------- level 4: a new version of a video ----------
+
+def _headline(text: str, color: str, shadow: bool, dst: str) -> None:
+    """Transparent PNG of the whole frame with the headline at the top. macOS draws it, so emoji work."""
+    import AppKit as ak
+    x, y, w, h = 80, 190, W - 160, 290
+    rgb = [int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    style = ak.NSMutableParagraphStyle.alloc().init()
+    style.setAlignment_(ak.NSTextAlignmentCenter)
+    attrs = {ak.NSForegroundColorAttributeName: ak.NSColor.colorWithSRGBRed_green_blue_alpha_(*rgb, 1),
+             ak.NSParagraphStyleAttributeName: style}
+    if shadow:
+        sh = ak.NSShadow.alloc().init()
+        sh.setShadowBlurRadius_(18)
+        sh.setShadowColor_(ak.NSColor.colorWithWhite_alpha_(0, 0.7))
+        attrs[ak.NSShadowAttributeName] = sh
+    options = ak.NSStringDrawingUsesLineFragmentOrigin
+    for size in range(88, 19, -4):
+        attrs[ak.NSFontAttributeName] = ak.NSFont.systemFontOfSize_weight_(size, ak.NSFontWeightHeavy)
+        s = ak.NSAttributedString.alloc().initWithString_attributes_(text, attrs)
+        box = s.boundingRectWithSize_options_((w, 10000), options).size
+        widest = max(ak.NSAttributedString.alloc().initWithString_attributes_(word, attrs).size().width
+                     for word in text.split())
+        # a long word goes to the next line in pieces rather than shrink the text further
+        if box.height <= h and (widest <= w or size <= 52):
+            break
+    else:
+        raise RuntimeError(f"Headline is too long: {text[:40]}")
+    rep = ak.NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
+        None, W, H, 8, 4, True, False, ak.NSDeviceRGBColorSpace, 0, 0)
+    ak.NSGraphicsContext.saveGraphicsState()
+    try:
+        ak.NSGraphicsContext.setCurrentContext_(ak.NSGraphicsContext.graphicsContextWithBitmapImageRep_(rep))
+        # the headline stands on the bottom edge of its box, next to the video
+        s.drawWithRect_options_(((x, H - y - h), (w, box.height)), options)
+    finally:
+        ak.NSGraphicsContext.restoreGraphicsState()
+    rep.representationUsingType_properties_(ak.NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(dst, True)
+
+
+def make_version(i: int, rng: random.Random, first: int, mirror: bool, texts: list[str]) -> dict:
+    """Edits for copy number i: layouts and colours go in turn, so neighbours never look alike."""
+    p = make_params(3, rng, mirror, W, H)
+    bg, ink = _COLORS[(first + i) % len(_COLORS)]
+    layout = LAYOUTS[(first + i) % len(LAYOUTS)]
+    return p | {"angle": round(rng.uniform(2, 3.5) * rng.choice((-1, 1)), 2) if layout == "tilt" else 0.0,
+                "pitch": round(_away_from_one(rng, 0.96, 1.04, 0.02), 4),
+                "layout": layout, "bg": bg, "ink": "FFFFFF" if layout == "blur" else ink,
+                "size": round(rng.uniform(0.92, 1), 3), "dx": rng.randint(-40, 40), "dy": rng.randint(-25, 25),
+                "text": texts[i % len(texts)] if texts else ""}
+
+
+def _version_graph(p: dict, info: dict) -> str:
+    top, bottom = (510, 1640) if p["text"] else (280, 1640)
+    bw, bh = round(1000 * p["size"]), round((bottom - top) * p["size"])
+    if p["angle"]:  # leave room for the corners
+        bw, bh = round(bw * 0.92), round(bh * 0.95)
+    z = p["zoom"]
+    head = []
+    if info["hdr"]:  # macOS turns HDR into ordinary colour
+        head += ["format=p010le", "hwupload", "scale_vt=color_matrix=bt709:color_primaries=bt709:color_transfer=bt709",
+                 "hwdownload", "format=p010le"]
+    head += ["scale=trunc(iw*sar/2)*2:trunc(ih/2)*2", "setsar=1"] + (["hflip"] if p["mirror"] else [])
+    head += [f"crop=trunc(iw/{z}/2)*2:trunc(ih/{z}/2)*2:(iw-ow)*{p['fx']}:(ih-oh)*{p['fy']}",
+             f"eq=brightness={p['brightness']}:contrast={p['contrast']}:saturation={p['saturation']}:gamma={p['gamma']}",
+             f"setpts=PTS/{p['speed']}", "format=yuv420p"]
+    fit = f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
+    place = f"(W-w)/2+{p['dx']}:{(top + bottom) // 2 + p['dy']}-h/2"
+    if p["layout"] == "blur":
+        g = ("split[a][b];[a]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=14,"
+             f"scale={W}:{H},eq=brightness=-0.12[bg];[b]{fit}[card];[bg][card]overlay={place}")
+    else:
+        turn = f",rotate={p['angle']}*PI/180:ow=rotw({p['angle']}*PI/180):oh=roth({p['angle']}*PI/180):c=0x{p['bg']}" if p["angle"] else ""
+        g = (f"{fit},format=gbrp{turn},pad={W}:{H}:{place.replace('W', 'ow').replace('-w', '-iw').replace('-h/', '-ih/')}"
+             f":color=0x{p['bg']}")
+    g = "[0:v:0]" + ",".join(head) + "," + g
+    if p["text"]:
+        g += "[v];[v][1:v]overlay=0:0"
+    return g + ",scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[out]"
+
+
+def _version_video(src: str, dst: str, p: dict, start: float, mute: bool) -> None:
+    info = probe(src)
+    if info["dur"] - start < 1:
+        raise RuntimeError("Nothing left: the video is shorter than the part to cut")
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    if info["hdr"]:
+        cmd += ["-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt"]
+    cmd += ["-ss", str(start), "-i", src]
+    if p["text"]:
+        png = dst + ".png"
+        _headline(p["text"], p["ink"], p["layout"] == "blur", png)
+        cmd += ["-i", png]
+    cmd += ["-filter_complex", _version_graph(p, info), "-map", "[out]",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", *_sei_bsf("h264")]
+    if info["audio"] and not mute:
+        cmd += ["-map", "0:a:0", "-af", _af(p, info["sr"]), "-c:a", "aac", "-b:a", "192k"]
+    _run([*cmd, "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
+          "-movflags", "+faststart", dst])
+
+
 # ---------- entry point ----------
 
 def process(src: str, level: int, out_dir: str, copies: int = 1,
-            mirror: bool = False, seed: int | None = None) -> list[Result]:
-    if level not in (1, 2, 3):
-        raise ValueError("Level must be 1, 2 or 3")
+            mirror: bool = False, seed: int | None = None,
+            texts: list[str] | None = None, start: float = 0, mute: bool = False) -> list[Result]:
+    """texts, start (seconds to cut off) and mute work at level 4 only."""
+    if level not in (1, 2, 3, 4):
+        raise ValueError("Level must be 1, 2, 3 or 4")
     kind = kind_of(src)
+    if level == 4 and kind != "video":
+        raise RuntimeError("Level 4 is for videos only")
+    if not 0 <= start < math.inf:
+        raise ValueError("The start must be a number of seconds")
+    texts = [t.strip() for t in texts or [] if t.strip()]
     if missing_tools():
         raise RuntimeError(f"Missing: {', '.join(missing_tools())}. Run: brew install ffmpeg exiftool c2patool")
     _check_readable(src)
@@ -478,6 +596,11 @@ def process(src: str, level: int, out_dir: str, copies: int = 1,
             _run(["sips", "-s", "format", "jpeg", link, "-s", "formatOptions", "best", "--out", work_src])
             ext = ".jpg"
 
+        if level == 4:
+            ext = ".mp4"
+            for t in texts:  # a bad headline must stop the work before the first copy
+                _headline(t, "FFFFFF", False, os.path.join(tmpdir, "text.png"))
+        first = rng.randrange(len(_COLORS) * len(LAYOUTS))
         results = []
         for i in range(copies):
             suffix = f"_L{level}" + (f"_{i + 1:02d}" if copies > 1 else "")
@@ -485,6 +608,9 @@ def process(src: str, level: int, out_dir: str, copies: int = 1,
             params = {}
             if level == 1:
                 (_strip_video if kind == "video" else _strip_image)(work_src, tmp_out)
+            elif level == 4:
+                params = make_version(i, rng, first, mirror, texts)
+                _version_video(work_src, tmp_out, params, start, mute)
             else:
                 info = probe(work_src)
                 params = make_params(level, rng, mirror, info["w"], info["h"])

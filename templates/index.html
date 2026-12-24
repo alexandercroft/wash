@@ -35,16 +35,21 @@
   .tabs button{flex:1;border:0;background:transparent;padding:12px;font-family:var(--tech);font-weight:600;
     font-size:13px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;color:var(--muted)}
   .tabs button.on{background:var(--ink);color:var(--bg)}
-  .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  .levels{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
   .lv{padding:14px 14px 16px;border-right:1px solid var(--line);cursor:pointer;transition:background .2s}
   .lv:last-child{border-right:0}
   .lv.on{background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--red)}
-  .lv .n{font-family:var(--tech);font-weight:700;font-size:15px;letter-spacing:.08em}
+  .lv .n{font-family:var(--tech);font-weight:700;font-size:13px;letter-spacing:.04em;white-space:nowrap}
   .lv .n span{color:var(--red)}
   .lv .d{font-size:10.5px;line-height:1.5;color:var(--muted);margin-top:6px}
   .opts{display:flex;gap:22px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);font-size:11px;flex-wrap:wrap}
   .opts input[type=number]{width:56px;font-family:var(--mono);font-size:12px;padding:4px 6px;border:1px solid var(--ink);background:var(--panel-2)}
   .opts .off{opacity:.35;pointer-events:none}
+  .ver{padding:12px 14px;border-top:1px solid var(--line);font-size:11px}
+  .ver textarea{display:block;width:100%;height:74px;margin:6px 0 12px;resize:vertical;font-family:var(--mono);font-size:12px;line-height:1.5;
+    padding:7px 8px;border:1px solid var(--ink);background:var(--panel-2);color:var(--ink)}
+  .ver .row{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+  .ver input[type=text]{width:56px;font-family:var(--mono);font-size:12px;padding:4px 6px;border:1px solid var(--ink);background:var(--panel-2)}
   .go{width:100%;border:0;background:var(--ink);color:var(--bg);font-family:var(--tech);font-weight:700;font-size:15px;
     letter-spacing:.16em;text-transform:uppercase;padding:16px;cursor:pointer;transition:background .25s}
   .go:hover{background:var(--red)} .go:disabled{opacity:.4;cursor:not-allowed;background:var(--ink)}
@@ -100,10 +105,19 @@
           <div class="d" data-t="d2"></div></div>
         <div class="lv" data-lv="3"><div class="n"><span>3</span> · <b data-t="n3"></b></div>
           <div class="d" data-t="d3"></div></div>
+        <div class="lv" data-lv="4"><div class="n"><span>4</span> · <b data-t="n4"></b></div>
+          <div class="d" data-t="d4"></div></div>
       </div>
       <div class="opts">
         <label id="copiesBox" class="off"><span data-t="copies"></span> <input type="number" id="copies" min="1" max="20" value="1"></label>
         <label id="mirrorBox" class="off"><input type="checkbox" id="mirror"> <span data-t="mirror"></span></label>
+      </div>
+      <div class="ver" id="version" hidden>
+        <label><span data-t="texts"></span><textarea id="texts"></textarea></label>
+        <div class="row">
+          <label><span data-t="start"></span> <input type="text" inputmode="decimal" id="start" value="0"></label>
+          <label><input type="checkbox" id="mute"> <span data-t="mute"></span></label>
+        </div>
       </div>
     </div>
   </div>
@@ -120,7 +134,7 @@
 const $ = s => document.querySelector(s);
 const T = {
  "en": {
-  "desc": "removes metadata and C2PA · makes edited copies of videos and pictures",
+  "desc": "removes metadata and C2PA · makes new versions of your Reels",
   "files": "[ files ]",
   "drop": "Drop files here",
   "dropsm": "or click · mp4 mov m4v · jpg png webp heic",
@@ -133,6 +147,11 @@ const T = {
   "d2": "+ crop 1–3%, colour, speed ±1–2%, noise. Hard to notice by eye.",
   "n3": "STRONG",
   "d3": "+ zoom 3–6%, rotation ±0.6°, audio pitch, optional mirror.",
+  "n4": "VERSION",
+  "d4": "Video only: new 9:16 layout, headline, start and sound.",
+  "texts": "Headlines, one per line: line 1 goes to copy 1, line 2 to copy 2",
+  "start": "Cut from the start, sec",
+  "mute": "No sound (add music in Instagram)",
   "copies": "Copies per file",
   "mirror": "Mirror (text in the frame flips too)",
   "saved": "Results go to",
@@ -158,7 +177,7 @@ const T = {
   "failed": "Could not add the files"
  },
  "ru": {
-  "desc": "очистка метаданных и C2PA · копии видео и картинок с правками",
+  "desc": "очистка метаданных и C2PA · новые версии твоих Reels",
   "files": "[ файлы ]",
   "drop": "Перетащи файлы сюда",
   "dropsm": "или кликни · mp4 mov m4v · jpg png webp heic",
@@ -171,6 +190,11 @@ const T = {
   "d2": "+ сдвиг кадра 1–3 %, цвет, скорость ±1–2 %, шум. На глаз почти не видно.",
   "n3": "СИЛЬНАЯ",
   "d3": "+ масштаб 3–6 %, поворот ±0,6°, тон звука, зеркало по желанию.",
+  "n4": "ВЕРСИЯ",
+  "d4": "Только видео: новая раскладка 9:16, заголовок, начало и звук.",
+  "texts": "Заголовки, каждый с новой строки: первая строка – первой копии, вторая – второй",
+  "start": "Срезать с начала, сек",
+  "mute": "Без звука (музыку добавишь в Instagram)",
   "copies": "Копий из файла",
   "mirror": "Зеркало (текст в кадре развернётся)",
   "saved": "Готовое:",
@@ -200,6 +224,8 @@ const T = {
 const ERR = [
   [/^Unsupported format: (.*)/, 'Формат не поддерживается: $1'], [/^Animated image: .*/, 'Анимация: доступен только уровень 1'],
   [/^Image with transparency: .*/, 'Картинка с прозрачностью: доступен только уровень 1'], [/^Colour mode (.*): .*/, 'Цветовой режим $1: доступен только уровень 1'],
+  [/^Level 4 is for videos only/, 'Уровень 4 работает только с видео'], [/^Headline is too long: (.*)/, 'Заголовок слишком длинный: $1'],
+  [/^Nothing left: .*/, 'Срезать нечего: от видео останется меньше секунды'], [/^The start must be .*/, 'Сколько срезать, напиши числом: например, 1,5'],
   [/^Broken file: (.*)/, 'Файл повреждён: $1'], [/^No video or image in the file/, 'В файле нет видео или картинки'], [/^Missing: (.*)\. Run: (.*)/, 'Не хватает: $1. Выполни в терминале: $2'],
 ];
 let lang = document.documentElement.lang;
@@ -242,7 +268,8 @@ document.querySelectorAll('.lv').forEach(el => el.onclick = () => {
   document.querySelectorAll('.lv').forEach(x => x.classList.toggle('on', x === el));
   level = +el.dataset.lv;
   $('#copiesBox').classList.toggle('off', level === 1);
-  $('#mirrorBox').classList.toggle('off', level !== 3);
+  $('#mirrorBox').classList.toggle('off', level < 3);
+  $('#version').hidden = level !== 4;
 });
 
 $('#go').onclick = async () => {
@@ -250,7 +277,8 @@ $('#go').onclick = async () => {
   files.forEach(f => fd.append('files', f));
   fd.append('mode', mode); fd.append('level', level);
   fd.append('copies', level === 1 ? 1 : Math.max(1, Math.min(20, +$('#copies').value || 1)));
-  fd.append('mirror', level === 3 && $('#mirror').checked ? '1' : '0');
+  fd.append('mirror', level >= 3 && $('#mirror').checked ? '1' : '0');
+  if (level === 4) { fd.append('texts', $('#texts').value); fd.append('start', $('#start').value); fd.append('mute', $('#mute').checked ? '1' : '0'); }
   $('#go').disabled = true; $('#go').textContent = t('loading');
   let ok = false;
   try { ok = (await fetch('/api/process', {method: 'POST', body: fd})).ok; } catch {}
